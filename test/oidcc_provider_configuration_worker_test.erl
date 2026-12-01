@@ -66,6 +66,68 @@ retries_with_backoff_with_invalid_issuer_test() ->
         )
     end).
 
+logs_trailing_slash_hint_on_issuer_mismatch_test() ->
+    HttpFun =
+        fun(
+            get,
+            {"https://example.com/.well-known/openid-configuration", []},
+            _HttpOpts,
+            _Opts,
+            _Profile
+        ) ->
+            {ok, {
+                {"HTTP/1.1", 200, "OK"},
+                [{"content-type", "application/json"}],
+                iolist_to_binary(
+                    json:encode(#{
+                        issuer => <<"https://example.com">>,
+                        jwks_uri => <<"https://example.com/keys">>,
+                        authorization_endpoint => <<"https://example.com/authorize">>,
+                        scopes_supported => [<<"openid">>],
+                        response_types_supported => [<<"code">>],
+                        subject_types_supported => [<<"public">>],
+                        id_token_signing_alg_values_supported => [<<"RS256">>]
+                    })
+                )
+            }}
+        end,
+
+    FilterId = ?FUNCTION_NAME,
+    TestPid = self(),
+    Filter = fun
+        (#{level := error, msg := {Format, Args}}, Pid) when is_list(Format) ->
+            Pid ! {logged, lists:flatten(io_lib:format(Format, Args))},
+            ignore;
+        (_Event, _Pid) ->
+            ignore
+    end,
+    ok = logger:add_primary_filter(FilterId, {Filter, TestPid}),
+    try
+        with_httpc_mock(HttpFun, fun() ->
+            with_stopping_provider_worker(#{issuer => <<"https://example.com/">>}, fun(Pid) ->
+                receive
+                    {'EXIT', Pid, {configuration_load_failed, {issuer_mismatch, _}}} ->
+                        ok;
+                    {'EXIT', Pid, Reason} ->
+                        ct:fail({unexpected_exit, Reason})
+                after 1_000 ->
+                    ?assert(false)
+                end
+            end)
+        end),
+        receive
+            {logged, Message} ->
+                ?assertNotEqual(
+                    nomatch,
+                    string:find(Message, "has an extra trailing `/'")
+                )
+        after 1_000 ->
+            ?assert(false)
+        end
+    after
+        logger:remove_primary_filter(FilterId)
+    end.
+
 refreshes_with_empty_key_set_test() ->
     Adapter = provider_adapter(self()),
 

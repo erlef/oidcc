@@ -256,7 +256,6 @@ validate_userinfo_token(UserinfoToken, ClientContext, Opts) ->
     #oidcc_client_context{
         provider_configuration = Configuration,
         jwks = #jose_jwk{} = Jwks0,
-        client_id = ClientId,
         client_secret = ClientSecret,
         client_jwks = ClientJwks
     } =
@@ -264,8 +263,7 @@ validate_userinfo_token(UserinfoToken, ClientContext, Opts) ->
     #oidcc_provider_configuration{
         userinfo_signing_alg_values_supported = AllowAlgorithms,
         userinfo_encryption_alg_values_supported = EncryptionAlgs,
-        userinfo_encryption_enc_values_supported = EncryptionEncs,
-        issuer = Issuer
+        userinfo_encryption_enc_values_supported = EncryptionEncs
     } =
         Configuration,
     maybe

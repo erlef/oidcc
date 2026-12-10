@@ -119,8 +119,7 @@ introspect(
 introspect(AccessToken, ClientContext, Opts) ->
     #oidcc_client_context{
         provider_configuration = Configuration,
-        client_id = ClientId,
-        client_secret = ClientSecret
+        client_id = ClientId
     } = ClientContext,
     #oidcc_provider_configuration{
         introspection_endpoint = Endpoint0,

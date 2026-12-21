@@ -1082,6 +1082,91 @@ create_redirect_url_with_par_client_secret_jwt_request_object_test() ->
 
     ok.
 
+create_redirect_url_with_par_request_object_keeps_params_in_jwt_test() ->
+    %% https://datatracker.ietf.org/doc/html/rfc9126#section-3
+    %% Authorization parameters live inside the signed Request Object and are
+    %% not repeated in the outer PAR form.
+    PrivDir = code:priv_dir(oidcc),
+
+    {ok, ValidConfigString} = file:read_file(PrivDir ++ "/test/fixtures/example-metadata.json"),
+    {ok, #oidcc_provider_configuration{} = Configuration0} = oidcc_provider_configuration:decode_configuration(
+        json:decode(ValidConfigString)
+    ),
+
+    Configuration = Configuration0#oidcc_provider_configuration{
+        pushed_authorization_request_endpoint = <<"https://my.server/par">>,
+        token_endpoint_auth_methods_supported = [<<"client_secret_basic">>],
+        request_parameter_supported = true,
+        request_object_signing_alg_values_supported = [<<"HS256">>],
+        request_object_encryption_alg_values_supported = [],
+        request_object_encryption_enc_values_supported = []
+    },
+
+    ParResponseData =
+        iolist_to_binary(
+            json:encode(#{
+                <<"request_uri">> => <<"urn:ietf:params:oauth:request_uri:par_response">>,
+                <<"expires_in">> => 60
+            })
+        ),
+
+    ClientId = <<"client_id">>,
+    ClientSecret = <<"at_least_32_character_client_secret">>,
+    RedirectUri = <<"https://my.server/return">>,
+
+    ClientContext =
+        oidcc_client_context:from_manual(
+            Configuration, jose_jwk:from(#{<<"keys">> => []}), ClientId, ClientSecret
+        ),
+
+    ok = meck:new(httpc, [no_link]),
+    HttpFun =
+        fun(
+            post,
+            {_Endpoint, _Header, "application/x-www-form-urlencoded", Body},
+            _HttpOpts,
+            _Opts,
+            _Profile
+        ) ->
+            BodyParsed = uri_string:dissect_query(Body),
+            BodyMap = maps:from_list(BodyParsed),
+
+            ?assertEqual(length(BodyParsed), map_size(BodyMap)),
+            ?assertEqual([<<"client_id">>, <<"request">>], lists:sort(maps:keys(BodyMap))),
+
+            {true, Jwt, _Jws} = jose_jwt:verify(
+                jose_jwk:from_oct(ClientSecret), maps:get(<<"request">>, BodyMap)
+            ),
+
+            ?assertMatch(
+                #jose_jwt{
+                    fields = #{
+                        <<"client_id">> := ClientId,
+                        <<"prompt">> := <<"login">>,
+                        <<"redirect_uri">> := RedirectUri,
+                        <<"response_type">> := <<"code">>,
+                        <<"scope">> := <<"openid">>
+                    }
+                },
+                Jwt
+            ),
+
+            {ok, {{"HTTP/1.1", 200, "OK"}, [{"content-type", "application/json"}], ParResponseData}}
+        end,
+    ok = meck:expect(httpc, request, HttpFun),
+
+    {ok, Url} = oidcc_authorization:create_redirect_url(ClientContext, #{
+        redirect_uri => RedirectUri,
+        url_extension => [{<<"prompt">>, <<"login">>}]
+    }),
+
+    true = meck:validate(httpc),
+    meck:unload(httpc),
+
+    ?assertMatch(<<"https://my.provider/auth?request_uri=", _/binary>>, iolist_to_binary(Url)),
+
+    ok.
+
 create_redirect_url_private_key_jwt_test() ->
     ClientContext = private_key_jwt_fixture(),
     RedirectUri = <<"https://my.server/return">>,

@@ -261,7 +261,16 @@ defmodule Oidcc do
         token when is_binary(token) -> token
       end
 
-    :oidcc.retrieve_userinfo(token, provider_configuration_name, client_id, client_secret, opts)
+    with {:ok, claims} <-
+           :oidcc.retrieve_userinfo(
+             token,
+             provider_configuration_name,
+             client_id,
+             client_secret,
+             opts
+           ) do
+      {:ok, Oidcc.Json.null_to_nil(claims)}
+    end
   end
 
   @doc """

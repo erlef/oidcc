@@ -62,5 +62,38 @@ defmodule Oidcc.TokenIntrospectionTest do
                  %{request_opts: %{http_adapter: adapter}}
                )
     end
+
+    test "returns JSON null as nil" do
+      adapter =
+        {Oidcc.TestHttpAdapter,
+         %{
+           request: fn :post, {"https://my.provider/introspection", _headers, _type, _body} ->
+             Oidcc.TestHttpAdapter.json_response(%{
+               "active" => true,
+               "client_id" => "client_id",
+               "username" => nil,
+               "email" => nil
+             })
+           end
+         }}
+
+      client_context =
+        ClientContext.from_manual(
+          @example_metadata,
+          @example_jwks,
+          "client_id",
+          "client_secret"
+        )
+
+      assert {:ok, %TokenIntrospection{username: username, extra: extra}} =
+               TokenIntrospection.introspect(
+                 "access_token",
+                 client_context,
+                 %{request_opts: %{http_adapter: adapter}}
+               )
+
+      assert username == nil
+      assert extra["email"] == nil
+    end
   end
 end

@@ -90,6 +90,8 @@ defmodule Oidcc.Userinfo do
 
     client_context = ClientContext.struct_to_record(client_context)
 
-    :oidcc_userinfo.retrieve(token, client_context, opts)
+    with {:ok, claims} <- :oidcc_userinfo.retrieve(token, client_context, opts) do
+      {:ok, Oidcc.Json.null_to_nil(claims)}
+    end
   end
 end

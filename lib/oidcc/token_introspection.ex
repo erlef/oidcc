@@ -111,4 +111,10 @@ defmodule Oidcc.TokenIntrospection do
       {:ok, record_to_struct(introspection)}
     end
   end
+
+  @impl Oidcc.RecordStruct
+  def record_to_struct(record) do
+    introspection = super(record)
+    struct!(introspection, introspection |> Map.from_struct() |> Oidcc.Json.null_to_nil())
+  end
 end

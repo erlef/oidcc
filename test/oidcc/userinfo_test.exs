@@ -56,5 +56,39 @@ defmodule Oidcc.UserinfoTest do
                  %{expected_subject: "sub", request_opts: %{http_adapter: adapter}}
                )
     end
+
+    test "returns JSON null as nil" do
+      adapter =
+        {Oidcc.TestHttpAdapter,
+         %{
+           request: fn :get, {"https://my.provider/userinfo", _headers} ->
+             Oidcc.TestHttpAdapter.json_response(%{
+               "sub" => "sub",
+               "email" => nil,
+               "address" => %{"street_address" => nil},
+               "groups" => [nil]
+             })
+           end
+         }}
+
+      client_context =
+        ClientContext.from_manual(
+          @example_metadata,
+          @example_jwks,
+          "client_id",
+          "client_secret"
+        )
+
+      assert {:ok, claims} =
+               Userinfo.retrieve(
+                 "access_token",
+                 client_context,
+                 %{expected_subject: "sub", request_opts: %{http_adapter: adapter}}
+               )
+
+      assert claims["email"] == nil
+      assert claims["address"] == %{"street_address" => nil}
+      assert claims["groups"] == [nil]
+    end
   end
 end

@@ -491,7 +491,7 @@ attempt_par(
     maybe
         {ok, {Body0, Header}, AuthMethod} ?=
             oidcc_auth_util:add_client_authentication(
-                QueryParams,
+                par_form_params(QueryParams),
                 Header0,
                 SupportedAuthMethods,
                 SigningAlgs,
@@ -516,6 +516,26 @@ attempt_par(
     else
         {error, Reason} -> {error, Reason};
         #{} = JsonResponse -> {error, {http_error, 201, JsonResponse}}
+    end.
+
+%% RFC 9126 section 3 / RFC 9101: when the pushed authorization request carries
+%% a Request Object, the authorization parameters live inside it. Only
+%% `request` and `client_id` are sent outside; client authentication
+%% parameters are added afterwards.
+-spec par_form_params(QueryParams) -> QueryParams when
+    QueryParams :: oidcc_http_util:query_params().
+par_form_params(QueryParams) ->
+    IsKey = fun(Name) -> fun({Key, _Value}) -> iolist_to_binary(Key) =:= Name end end,
+    case lists:any(IsKey(<<"request">>), QueryParams) of
+        true ->
+            lists:filter(
+                fun(Param) ->
+                    (IsKey(<<"request">>))(Param) orelse (IsKey(<<"client_id">>))(Param)
+                end,
+                QueryParams
+            );
+        false ->
+            QueryParams
     end.
 
 -spec essential_params(QueryParams :: oidcc_http_util:query_params()) ->
